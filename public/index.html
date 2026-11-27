@@ -628,6 +628,17 @@
                 }
                 // MIGRATION v2 END
 
+                // FIX KW 40 (01.10.2026): DG hat nicht gespielt -> einmalig auf ❌ setzen
+                if (currentData.fixKw40 !== 1) {
+                    const kw40 = (currentData['Oktober'] || []).find(w => w.kw === 'KW 40');
+                    if (kw40 && kw40.availabilities) {
+                        kw40.availabilities.DG = '❌';
+                        await sbSave(window.currentRowId, currentData);
+                    }
+                    currentData.fixKw40 = 1;
+                    await sbSave(window.currentRowId, currentData);
+                }
+
                 // FIX: Donnerstagstermine müssen Donnerstage sein. Alte Einträge (ab Dezember)
                 // stehen auf Montagen -> um 3 Tage verschieben und einmalig speichern.
                 let datesFixed = 0;
