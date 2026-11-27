@@ -516,6 +516,32 @@
             .catch(err => console.error('Visit error:', err));
         }
 
+        // Spielplan ab 03.12.2026 (laut Terminliste, ohne 24.12. und 31.12.)
+        // Je Termin spielen 4 Spieler (Doppel), 2 Pausen. Ausgleich: über alle Spieltage
+        // (08.10.–29.04.) möglichst gleich viele Einsätze je Spieler (ohne 01.10., Daten fehlen).
+        const PLAN_V2 = [
+            ["KW 49", "03.12.2026", ["AB", "RP"]],
+            ["KW 50", "10.12.2026", ["AB", "TB"]],
+            ["KW 51", "17.12.2026", ["AB", "RP"]],
+            ["KW 02", "07.01.2027", ["AB", "TB"]],
+            ["KW 03", "14.01.2027", ["AB", "RP"]],
+            ["KW 04", "21.01.2027", ["AB", "TB"]],
+            ["KW 05", "28.01.2027", ["AB", "RP"]],
+            ["KW 06", "04.02.2027", ["AB", "TB"]],
+            ["KW 07", "11.02.2027", ["RP", "TB"]],
+            ["KW 08", "18.02.2027", ["RP", "DP"]],
+            ["KW 09", "25.02.2027", ["RP", "TB"]],
+            ["KW 10", "04.03.2027", ["DP", "RB"]],
+            ["KW 11", "11.03.2027", ["RP", "DP"]],
+            ["KW 12", "18.03.2027", ["DP", "RB"]],
+            ["KW 13", "25.03.2027", ["TB", "DP"]],
+            ["KW 14", "01.04.2027", ["DP", "RB"]],
+            ["KW 15", "08.04.2027", ["TB", "RB"]],
+            ["KW 16", "15.04.2027", ["DP", "RB"]],
+            ["KW 17", "22.04.2027", ["RB", "DG"]],
+            ["KW 18", "29.04.2027", ["DP", "RB"]]
+        ];
+
         const SB_TABLE = 'tennis_data_thursday';
         let dataLoaded = false;
 
@@ -575,6 +601,32 @@
                 }
                 
                 dataLoaded = true;
+
+                // MIGRATION v2 START: Saison ab 03.12.2026 neu aufsetzen (24.12./31.12. raus,
+                // alle Termine ab 03.12. neu, Historie leeren). Läuft nur einmal (planVersion).
+                if (currentData.planVersion !== 3) {
+                    const cutoff = new Date(2026, 11, 3);
+                    const MONTH_BY_NUM = { 12: 'Dezember', 1: 'Januar', 2: 'Februar', 3: 'März', 4: 'April' };
+                    MONTH_ORDER.forEach(m => {
+                        currentData[m] = (currentData[m] || []).filter(w => {
+                            const [dd, mm, yy] = w.monday.split('.').map(Number);
+                            return new Date(yy, mm - 1, dd) < cutoff;
+                        });
+                    });
+                    PLAN_V2.forEach(([kw, date, pausen]) => {
+                        const mm = Number(date.split('.')[1]);
+                        const month = MONTH_BY_NUM[mm];
+                        const av = {};
+                        Object.keys(PLAYERS).forEach(pl => av[pl] = pausen.includes(pl) ? '❌' : '🟡');
+                        currentData[month] = currentData[month] || [];
+                        currentData[month].push({ kw: kw, monday: date, availabilities: av, additionalPlayer: '', additionalPlayerStatus: '❌', remarks: '' });
+                    });
+                    currentData.logs = [];
+                    logs = [];
+                    currentData.planVersion = 3;
+                    await sbSave(window.currentRowId, currentData);
+                }
+                // MIGRATION v2 END
 
                 // FIX: Donnerstagstermine müssen Donnerstage sein. Alte Einträge (ab Dezember)
                 // stehen auf Montagen -> um 3 Tage verschieben und einmalig speichern.
