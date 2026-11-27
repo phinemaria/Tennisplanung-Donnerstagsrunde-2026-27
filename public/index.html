@@ -180,6 +180,8 @@
             font-size: 13px;
         }
         .log-entry:last-child { border-bottom: none; }
+        .pdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+        .wx { font-size: 12px; font-weight: normal; color: #475569; margin-left: 4px; }
         .last-change { font-size: 12px; color: #555; margin-left: 10px; flex: 1; text-align: left; }
         .log-time { color: #666; font-size: 11px; }
         .log-player { color: #3b82f6; font-weight: bold; }
@@ -571,6 +573,46 @@
                 document.getElementById('syncStatus').textContent = 'Speichern fehlgeschlagen: ' + e.message;
                 return e;
             }
+        }
+
+        // Spielerfarben (ein fester Farbpunkt je Spieler)
+        const PLAYER_COLORS = {
+            AB: '#ef4444', RP: '#3b82f6', TB: '#22c55e', DP: '#a855f7',
+            RB: '#f97316', DG: '#14b8a6', UW: '#eab308', DR: '#ec4899'
+        };
+
+        // Wetter für Magdeburg (Open-Meteo, kostenlos, ohne Schlüssel)
+        let weatherMap = {};
+        function wxIcon(code) {
+            if (code === 0) return '☀️';
+            if (code <= 2) return '🌤️';
+            if (code === 3) return '☁️';
+            if (code === 45 || code === 48) return '🌫️';
+            if (code >= 51 && code <= 67) return '🌧️';
+            if (code >= 71 && code <= 77) return '❄️';
+            if (code >= 80 && code <= 82) return '🌦️';
+            if (code >= 95) return '⛈️';
+            return '';
+        }
+        function weatherFor(dateStr) {
+            const [dd, mm, yy] = dateStr.split('.');
+            const w = weatherMap[`${yy}-${mm}-${dd}`];
+            return w ? ` <span class="wx" title="Vorhersage ${w.t}°C">${w.icon} ${w.t}°</span>` : '';
+        }
+        async function loadWeather() {
+            try {
+                const url = 'https://api.open-meteo.com/v1/forecast?latitude=52.13&longitude=11.63'
+                    + '&daily=weather_code,temperature_2m_max&timezone=Europe%2FBerlin&forecast_days=16';
+                const r = await fetch(url);
+                if (!r.ok) return;
+                const j = await r.json();
+                const map = {};
+                (j.daily.time || []).forEach((t, i) => {
+                    map[t] = { icon: wxIcon(j.daily.weather_code[i]), t: Math.round(j.daily.temperature_2m_max[i]) };
+                });
+                weatherMap = map;
+                if (typeof currentData !== 'undefined' && currentData) renderMonths();
+            } catch (e) { /* Wetter ist optional */ }
         }
 
         async function loadData() {
@@ -972,7 +1014,7 @@
                     html += `<div class="${weekClasses}">
                         <div class="week-header">
                             <div class="week-kw">${week.kw}</div>
-                            <div class="week-date">${dateDisplay}</div>
+                            <div class="week-date">${dateDisplay}${weatherFor(dateDisplay)}</div>
                         </div>
                         <div class="remarks-field">
                             <input type="text" 
@@ -987,7 +1029,7 @@
                         const status = week.availabilities[player];
                         const isConfirm = status === '🟡';
                         html += `<div class="player-row">
-                            <div class="player-name">${player}</div>
+                            <div class="player-name"><span class="pdot" style="background:${PLAYER_COLORS[player] || '#94a3b8'}"></span>${player}</div>
                             <button class="status-btn ${isConfirm ? 'confirm' : 'unavailable'}" 
                                 onclick="toggle('${month}', ${idx}, '${player}')">
                                 ${status}
@@ -1136,6 +1178,7 @@
         }
 
         loadData();
+        loadWeather();
     </script>
 </body>
 </html>
