@@ -539,7 +539,7 @@
             ["KW 15", "08.04.2027", ["RB", "DG"]],
             ["KW 16", "15.04.2027", ["DG", "AB"]],
             ["KW 17", "22.04.2027", ["AB", "RP"]],
-            ["KW 18", "29.04.2027", ["RP", "TB"]]
+            ["KW 18", "29.04.2027", ["AB", "TB"]]
         ];
 
         const SB_TABLE = 'tennis_data_thursday';
@@ -628,6 +628,31 @@
                 }
                 // MIGRATION v2 END
 
+                // FIX KW 18 (29.04.2027): RP spielt statt AB -> einmalig, mit Historie-Eintrag
+                if (currentData.fixKw18 !== 1) {
+                    const w18 = (currentData['April'] || []).find(w => w.kw === 'KW 18');
+                    if (w18 && w18.availabilities) {
+                        const now = new Date().toISOString();
+                        const changes = [['AB', '🟡', '❌'], ['RP', '❌', '🟡']];
+                        changes.forEach(([pl, from, to]) => {
+                            if (w18.availabilities[pl] !== to) {
+                                w18.availabilities[pl] = to;
+                                logs.unshift({ timestamp: now, player: pl, month: 'April', week: 'KW 18', oldStatus: from, newStatus: to });
+                            }
+                        });
+                        currentData.logs = logs;
+                        await sbSave(window.currentRowId, currentData);
+                    }
+                    currentData.fixKw18 = 1;
+                    await sbSave(window.currentRowId, currentData);
+                }
+                // Historie einmalig leeren (inkl. der KW-18-Einträge oben)
+                if (currentData.clearedLogs !== 1) {
+                    logs = [];
+                    currentData.logs = [];
+                    currentData.clearedLogs = 1;
+                    await sbSave(window.currentRowId, currentData);
+                }
                 // FIX KW 40 (01.10.2026): DG hat nicht gespielt -> einmalig auf ❌ setzen
                 if (currentData.fixKw40 !== 1) {
                     const kw40 = (currentData['Oktober'] || []).find(w => w.kw === 'KW 40');
@@ -870,9 +895,11 @@
                     day: '2-digit', month: '2-digit', year: 'numeric',
                     hour: '2-digit', minute: '2-digit', second: '2-digit'
                 });
+                const wk = (currentData && currentData[log.month] || []).find(w => w.kw === log.week);
+                const dayTxt = wk ? ` (${wk.monday || wk.thursday || ''})` : '';
                 return `<div class="log-entry">
                     <div class="log-time">${time}</div>
-                    <div><span class="log-player">${log.player}</span> ${log.month} ${log.week}: ${log.oldStatus} → ${log.newStatus}</div>
+                    <div><span class="log-player">${log.player}</span> ${log.month} ${log.week}${dayTxt}: ${log.oldStatus} → ${log.newStatus}</div>
                 </div>`;
             }).join('');
             
